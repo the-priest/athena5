@@ -285,6 +285,44 @@ def _similarity(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a or "", b or "").ratio()
 
 
+_TIMED_OUT = object()
+_RE_TIMEOUT_S = 2.0          # a regex judge that takes longer than this is a bomb
+_RE_MAX_PATTERN = 2000       # absurd patterns refused outright
+_RE_MAX_EVIDENCE = 400_000   # slice before matching so the engine has a ceiling
+
+
+def _search_bounded(pattern: str, text: str) -> Any:
+    """re.search under a hard time limit (mortgage on the main thread).
+
+    Runs the match on a daemon thread and joins with a timeout; a pattern that
+    backtracks exponentially (`(a+)+$` on a long non-matching string) would
+    otherwise pin the process forever with no way to interrupt it.
+    Returns the Match, None, the re.error, or _TIMED_OUT.
+    """
+    if len(pattern) > _RE_MAX_PATTERN:
+        return re.error("pattern too long")
+    if len(text) > _RE_MAX_EVIDENCE:
+        text = text[:_RE_MAX_EVIDENCE]
+    result: List[Any] = []
+    done = threading.Event()
+
+    def _run() -> None:
+        try:
+            result.append(re.search(pattern, text, re.IGNORECASE | re.DOTALL))
+        except re.error as e:
+            result.append(e)
+        except Exception:
+            result.append(None)
+        finally:
+            done.set()
+
+    th = threading.Thread(target=_run, daemon=True, name="oracle-regex")
+    th.start()
+    if not done.wait(_RE_TIMEOUT_S):
+        return _TIMED_OUT
+    return result[0] if result else None
+
+
 def _judge(criterion: Dict[str, Any], evidence: str, status: Any,
            baseline: str) -> (str):
     """Return (verdict, reason)."""
@@ -322,10 +360,14 @@ def _judge(criterion: Dict[str, Any], evidence: str, status: Any,
     if ctype == "regex":
         if not value:
             return INCONCLUSIVE, "no pattern given for 'regex'"
-        try:
-            m = re.search(str(value), ev, re.IGNORECASE | re.DOTALL)
-        except re.error as e:
-            return INCONCLUSIVE, f"bad regex: {e}"
+        # v8.2 — a caller/model-supplied pattern can be a catastrophic-backtracking
+        # bomb ("(a+)+$" on a long non-matching evidence string hangs forever and
+        # is never interrupted by Ctrl+C).  Run it under a hard time limit.
+        m = _search_bounded(str(value), ev)
+        if m is _TIMED_OUT:
+            return INCONCLUSIVE, f"regex timed out (possible backtracking bomb): {_clip(value, 60)!r}"
+        if isinstance(m, re.error):
+            return INCONCLUSIVE, f"bad regex: {m}"
         return (CONFIRMED if m else FAILED,
                 f"pattern {'matched' if m else 'no match'}: {_clip(value, 80)!r}"
                 + (f" → {_clip(m.group(0), 60)!r}" if m else ""))
