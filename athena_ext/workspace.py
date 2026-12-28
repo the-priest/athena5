@@ -170,7 +170,8 @@ def _confine(root: str, candidate: str) -> str:
                 f"path escapes the workspace: {candidate!r}")
     except ValueError:
         # commonpath raises on different drives / mixed absolute-relative.
-        raise ContainmentError(f"path escapes the workspace: {candidate!r}")
+        raise ContainmentError(
+            f"path escapes the workspace: {candidate!r}") from None
     return target
 
 

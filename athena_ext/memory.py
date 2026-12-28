@@ -67,7 +67,7 @@ def _unpack(blob: bytes) -> List[float]:
 def _cosine(a: List[float], b: List[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(x * x for x in b))
     return dot / (na * nb) if na and nb else 0.0
@@ -507,7 +507,7 @@ class MemoryStore:
             return 0
         n = 0
         with self._lock:
-            for r, v in zip(rows, vecs):
+            for r, v in zip(rows, vecs, strict=True):
                 try:
                     self._db.execute(
                         "UPDATE memories SET embedding=? WHERE id=?",

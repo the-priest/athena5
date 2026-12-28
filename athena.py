@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 ╔══════════════════════════════════════════════════════════════════╗
-║           ATHENA — AI Offensive Security Agent v7.8              ║
+║           ATHENA — AI Offensive Security Agent v7.9              ║
 ║   Bare-metal Kali NetHunter  ·  Commander: The Priest             ║
 ╠══════════════════════════════════════════════════════════════════╣
 ║                                                                  ║
-║   v7.8 — MULTI-PROVIDER + LIVE MODELS + CONTROL PANEL            ║
+║   v7.9 — RELIABLE MODEL CHAIN + DISPATCH + GUI POLISH             ║
 ║                                                                  ║
 ║   • any OpenAI-compatible provider is a chain link: Groq,        ║
 ║     SiliconFlow, OpenRouter, Cerebras, Together, Mistral,        ║
@@ -16,6 +16,12 @@
 ║     list/refresh/pin the chain — CLI and the GTK GUI share it     ║
 ║   • 25 smart athena_ext engines bridged as pure tools            ║
 ║   • operator still confirms every command: y / n / q             ║
+║   • v7.9: chain head is a model that works (gpt-oss-120b above    ║
+║     refusal-prone Qwen); OTPM 429s retry with a downscaled budget ║
+║     instead of failing the turn; reasoning-model output recovered ║
+║   • v7.9: `zday <path>` / `codescan <path>` / `memory <query>`     ║
+║     now reach their handlers (they used to go to the LLM); the    ║
+║     engagement wizard has its own styling                        ║
 ║                                                                  ║
 ║   PRESERVED: PTT, 11 specialist agents, MITRE ATT&CK, scope/RoE,  ║
 ║   attack graph, the y/n execution gate.                          ║
@@ -69,7 +75,7 @@ except ImportError:
 # VERSION & PROVIDER CHAIN  (Groq + optional SiliconFlow, biggest→smallest)
 # ═════════════════════════════════════════════════════════════════════
 
-VERSION = "7.8"
+VERSION = "7.9"
 
 # v7.3 — CHEAP-FIRST chain, verified Groq models only.
 # openai/gpt-oss-* and allam-2-7b were 404-ing constantly and burning
@@ -551,7 +557,7 @@ KALI_TOOLS = {
 def all_kali_tools_flat() -> List[str]:
     seen = set()
     flat = []
-    for cat, tools in KALI_TOOLS.items():
+    for _cat, tools in KALI_TOOLS.items():
         for t in tools:
             if t not in seen:
                 seen.add(t)
@@ -3898,7 +3904,7 @@ class AttackGraph:
             lines.append(f"  HOST {ip}:")
             # Services on this host
             svcs = []
-            for src, dst, eattrs in self.g.in_edges(hid, data=True):
+            for src, _dst, eattrs in self.g.in_edges(hid, data=True):
                 if eattrs.get("kind") == self.EDGE_RUNS_ON:
                     sa = self.g.nodes[src]
                     svcs.append(sa.get("label", "?"))
@@ -5050,13 +5056,53 @@ class AthenaSession:
                 max_tokens = cap
         except Exception:
             pass
-        completion = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=temp,
-            max_tokens=max_tokens,
-        )
-        return completion.choices[0].message.content
+        # v7.9 — Groq's free tier caps output tokens per minute on some models
+        # (e.g. qwen/qwen3.8-27b: OTPM 1000).  A 4096-token request is rejected
+        # with a 429 "Request too large" BEFORE anything is generated, which
+        # used to burn a fallback hop (or the whole turn).  Retry the SAME
+        # model with a smaller budget first — halving until it fits — and only
+        # give the exception back to the chain if it still fails.
+        budget = max_tokens
+        attempts = 0
+        while True:
+            try:
+                completion = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=temp,
+                    max_tokens=budget,
+                )
+                break
+            except Exception as e:
+                msg = str(e).lower()
+                too_large = ("too large" in msg or "otpm" in msg
+                             or "output tokens per minute" in msg)
+                if too_large and attempts < 3 and budget > 512:
+                    nxt = max(512, budget // 4)
+                    print(f"\n\033[33m   {model} output limit is tighter — "
+                          f"retrying with max_tokens={nxt}\033[0m")
+                    budget, attempts = nxt, attempts + 1
+                    continue
+                raise
+
+        msg_obj = completion.choices[0].message
+        content = getattr(msg_obj, "content", None) or ""
+        if not content.strip():
+            # v7.9 — reasoning models (gpt-oss on Groq, deepseek-r1, o-series)
+            # can return an empty `content` with the tokens spent in a
+            # `reasoning` / `reasoning_content` field (finish_reason=length
+            # when the budget ran out inside the reasoning block).  Recover
+            # rather than handing "" back to the parser as a "no command".
+            for attr in ("reasoning_content", "reasoning"):
+                alt = getattr(msg_obj, attr, None)
+                if alt and str(alt).strip():
+                    content = str(alt)
+                    break
+            if not content.strip():
+                raise RuntimeError(
+                    f"empty completion from {model} "
+                    f"(finish_reason={getattr(completion.choices[0], 'finish_reason', '?')})")
+        return content
 
     def _think_with_fallback(self, messages: list,
                              max_tokens: int = MAX_TOKENS_DEFAULT) -> Optional[str]:
@@ -5248,7 +5294,7 @@ class AthenaSession:
         services = self.graph.auth_services() if self.graph._has() else []
         if not services:
             return
-        for cred_value, user in self.cred_fanout_queue[:3]:  # batch
+        for cred_value, _user in self.cred_fanout_queue[:3]:  # batch
             untested = self.graph.cred_fanout_targets(cred_value)
             if not untested:
                 continue
@@ -7387,13 +7433,17 @@ class AthenaSession:
                 self.show_mitre()
             elif cmd in ("status", "dashboard", "stat"):
                 self.show_dashboard()
-            elif cmd in ("memory", "mem"):
+            elif cmd in ("memory", "mem") or cmd.startswith(("memory ", "mem ")):
+                # v7.9 — `memory <query>` is documented in the README, but the
+                # old exact-match dispatch sent it to the LLM instead of recall.
                 self.show_memory(user_input)
             elif cmd == "oracle":
                 self.show_oracle()
-            elif cmd in ("zday", "zdayscan"):
+            elif cmd in ("zday", "zdayscan") or cmd.startswith(("zday ", "zdayscan ")):
+                # v7.9 — same exact-match bug: `zday <path>` fell through to
+                # the agent loop and was billed as an LLM prompt.
                 self.run_zday(user_input)
-            elif cmd in ("codescan", "sast"):
+            elif cmd in ("codescan", "sast") or cmd.startswith(("codescan ", "sast ")):
                 self.run_codescan(user_input)
             elif cmd == "ext":
                 self.show_ext_status()
@@ -7433,10 +7483,10 @@ def _build_banner() -> str:
         L(f"    {W}██║  ██║   ██║   ██║  ██║███████╗██║ ╚████║██║  ██║{M}       ") + f"{M}│{R}",
         L(f"    {W}╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═══╝╚═╝  ╚═╝{M}       ") + f"{M}│{R}",
         L(f"{' '*65}") + f"{M}│{R}",
-        L(f"   {B}{W}AI OFFENSIVE SECURITY AGENT{R}{M}  ·  {B}{Y}v7.8{R}{M}                       ") + f"{M}│{R}",
+        L(f"   {B}{W}AI OFFENSIVE SECURITY AGENT{R}{M}  ·  {B}{Y}v7.9{R}{M}                       ") + f"{M}│{R}",
         L(f"   {G}Bare-metal Kali NetHunter  ·  Commander: The Priest{M}            ") + f"{M}│{R}",
         L(f"{' '*65}") + f"{M}│{R}",
-        L(f" {G}╭─{C} v7.8 highlights {G}────────────────────────────────────────╮{M}  ") + f"{M}│{R}",
+        L(f" {G}╭─{C} v7.9 highlights {G}────────────────────────────────────────╮{M}  ") + f"{M}│{R}",
         L(f" {G}│{R}  {W}⊕ Token Savings    {G}{'tools gated, smart-context KB':<35}{R}{G}│{M}  ") + f"{M}│{R}",
         L(f" {G}│{R}  {W}⊕ Multi-Provider   {G}{'Groq · SF · OpenRouter · Cerebras':<35}{R}{G}│{M}  ") + f"{M}│{R}",
         L(f" {G}│{R}  {W}⊕ Live Models      {G}{'pick from the live catalogue':<35}{R}{G}│{M}  ") + f"{M}│{R}",

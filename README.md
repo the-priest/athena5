@@ -3,13 +3,13 @@
 > **A confirmation-gated pentest copilot with a live multi-provider brain and 53 in-process engines.**
 > You drive. Athena plans, builds, explains, and waits for your `y`.
 
-![version](https://img.shields.io/badge/version-7.8-blueviolet)
+![version](https://img.shields.io/badge/version-7.9-blueviolet)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![platform](https://img.shields.io/badge/platform-Kali%20%C2%B7%20Debian%20%C2%B7%20Phosh-informational)
 ![gate](https://img.shields.io/badge/command%20gate-y%2Fn%2Fq-success)
 ![license](https://img.shields.io/badge/license-personal-lightgrey)
 
-**v7.8** · Bare-metal Kali NetHunter · Commander: The Priest
+**v7.9** · Bare-metal Kali NetHunter · Commander: The Priest
 
 ![Athena GUI](docs/gui-welcome.png)
 
@@ -21,7 +21,7 @@
 - [Install](#install)
 - [Launch](#launch)
 - [First five minutes](#first-five-minutes)
-- [What's new in v7.8](#whats-new-in-v78)
+- [What's new in v7.9](#whats-new-in-v79) · [v7.8](#whats-new-in-v78)
 - [The GUI](#the-gui)
 - [The engines](#the-engines)
 - [Providers & models](#providers--models)
@@ -124,6 +124,35 @@ dashboard     # concise session status
 findings      # everything extracted so far
 help          # the full command list
 ```
+
+---
+
+## What's new in v7.9
+
+A reliability and polish pass on the v7.8 release — the model that actually
+works is on top, commands reach the right handler, and the wizard looks right.
+
+- **Chain head is a model that works.** Live discovery now ranks
+  `openai/gpt-oss-120b` ahead of `qwen/qwen3.8-27b`. On Groq's free tier the
+  Qwen build has a 1k output-token/min cap (OTPM 429) and refuses
+  exploit-crafting prompts outright — it was the chain head, so the first turn
+  failed. Pinned defaults in `~/.athena/settings.json` were updated too.
+- **OTPM 429s retry instead of failing the turn.** When a provider rejects a
+  request as "too large … output tokens per minute", Athena retries the same
+  model with a downscaled budget (÷4 down to 512) before touching the fallback
+  chain.
+- **Reasoning-model output is recovered.** When a reasoning model spends the
+  whole budget in `reasoning_content` and returns empty `content`, the text is
+  used instead of being thrown away as an empty response.
+- **`zday <path>`, `codescan <path>` and `memory <query>` reach their handlers.**
+  The REPL used exact-word matching, so anything with an argument fell through
+  to the LLM. They are prefix-matched now; bare `zday`, `sast`, `mem` still work.
+- **Engagement wizard is styled.** `.wizard-entry`, `.wizard-label`, `.wizard-sub`
+  had no CSS rules, so the dialog fields fell back to the stock light-theme
+  entry. They now match the dark-violet design system.
+- **Lint clean.** All E9/F/B findings in `athena.py`, `athena_gui.py` and
+  `athena_ext/` are fixed; a new `tests/test_release.py` (12 tests) covers the
+  fixes above.
 
 ---
 

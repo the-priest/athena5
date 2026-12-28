@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║          ATHENA GUI — Native pentest assistant · v7.8            ║
+# ║          ATHENA GUI — Native pentest assistant · v7.9            ║
 # ║                                                                  ║
 # ║   Dark, glassy libadwaita shell for the confirmation-gated       ║
 # ║   Athena agent.                                                   ║
@@ -44,7 +44,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 # ═════════════════════════════════════════════════════════════════════
 
 APP_ID = "io.thepriest.Athena"
-VERSION = "7.8"
+VERSION = "7.9"
 
 ATHENA_HOME = os.path.expanduser("~/.athena")
 LOG_DIR = os.path.join(ATHENA_HOME, "logs")
@@ -569,6 +569,38 @@ headerbar button:hover { background: #221a3a; color: #ece7f7; }
     min-height: 46px;
 }
 .input-entry:focus { border-color: #a855f7; box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.18); }
+/* v7.9 — the EngagementWizard assigned .wizard-entry/.wizard-label/
+   .wizard-sub but the stylesheet never defined them, so every field fell
+   back to the stock light-theme GtkEntry and the dialog looked broken. */
+.wizard-sub {
+    font-size: 11.5px;
+    color: #a79bc8;
+    margin-bottom: 2px;
+}
+.wizard-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+    color: #8b80ad;
+    margin-top: 9px;
+}
+.wizard-entry {
+    background-color: #08060f;
+    color: #ece7f7;
+    border: 1px solid #2c2444;
+    border-radius: 10px;
+    padding: 9px 12px;
+    min-height: 40px;
+    font-size: 13.5px;
+}
+.wizard-entry:focus {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.18);
+    outline: none;
+}
+.wizard-entry > text > placeholder {
+    color: #6a6089;
+}
 .send-button {
     background-image: linear-gradient(180deg, #c084fc, #a855f7);
     background-color: #a855f7;

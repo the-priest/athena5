@@ -216,10 +216,19 @@ def chat_capable(model_id: str) -> bool:
 # providers return alphabetically) so the chain head is a capable chat model,
 # not whatever sorts first.
 _RANK_POS = (
+    # v7.9 — gpt-oss-120b heads the ranking: it follows Athena's
+    # [THOUGHT]/[CMD]/[CONF] format on offensive-security prompts and has a
+    # generous free-tier output budget.  Reasoning-first Qwen builds are kept
+    # below it: on Groq's free tier qwen/qwen3.8-27b has a 1k output-token
+    # budget (OTPM 1000) and refuses exploit-crafting requests outright,
+    # which left Athena's chain head useless exactly when it mattered.
+    ("gpt-oss-120b", 128), ("gpt-oss-20b", 118),
     ("llama-3.3-70b", 100), ("llama-3.1-70b", 98), ("llama-4", 96),
     ("deepseek-r1", 92), ("deepseek-v3", 90), ("deepseek-chat", 88),
-    ("qwen2.5-72b", 84), ("qwen-2.5-72b", 84), ("qwen3", 82),
-    ("qwen2.5", 74), ("gpt-oss-120b", 72), ("gpt-oss", 62),
+    ("qwen2.5-72b", 84), ("qwen-2.5-72b", 84),
+    ("qwen3.8-27b", 58), ("qwen3.8", 58),
+    ("qwen3", 82),
+    ("qwen2.5", 74),
     ("gpt-4.1", 66), ("gpt-4o", 64), ("gemini-2", 66), ("gemini-1.5", 60),
     ("grok", 58), ("gemma-3", 58), ("gemma2", 55), ("mixtral", 54),
     ("mistral-large", 56), ("mistral", 50), ("kimi", 52), ("glm", 50),

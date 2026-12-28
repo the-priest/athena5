@@ -128,9 +128,9 @@ class MCPServer:
                 stderr=subprocess.PIPE, env=env, cwd=self.cwd,
                 text=True, bufsize=1)
         except FileNotFoundError:
-            raise MCPError(f"server '{self.name}': command not found: {self.command}")
+            raise MCPError(f"server '{self.name}': command not found: {self.command}") from None
         except Exception as e:
-            raise MCPError(f"server '{self.name}': failed to launch: {e}")
+            raise MCPError(f"server '{self.name}': failed to launch: {e}") from e
         self._start_readers()
         self._handshake(timeout)
 
@@ -241,7 +241,7 @@ class MCPServer:
             self._proc.stdin.write(line)
             self._proc.stdin.flush()
         except Exception as e:
-            raise MCPError(f"server '{self.name}': write failed: {e}")
+            raise MCPError(f"server '{self.name}': write failed: {e}") from e
 
     def _read_message(self, timeout: float) -> Dict[str, Any]:
         """Take the next JSON message the stdout pump has queued.  No thread is
@@ -251,7 +251,7 @@ class MCPServer:
         try:
             line = self._inbox.get(timeout=max(0.0, timeout))
         except queue.Empty:
-            raise MCPError(f"server '{self.name}': timed out waiting for reply")
+            raise MCPError(f"server '{self.name}': timed out waiting for reply") from None
         if line is None:
             err = " | ".join(x for x in list(self._stderr_tail)[-3:] if x)
             raise MCPError(
@@ -260,7 +260,7 @@ class MCPServer:
         try:
             return json.loads(line)
         except Exception as e:
-            raise MCPError(f"server '{self.name}': bad JSON from server: {e}")
+            raise MCPError(f"server '{self.name}': bad JSON from server: {e}") from e
 
     def _request(self, method: str, params: Optional[Dict[str, Any]] = None,
                  timeout: int = _DEFAULT_TIMEOUT) -> Any:

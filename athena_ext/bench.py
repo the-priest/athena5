@@ -345,7 +345,7 @@ def score_run(target: str = "", findings: Any = None,
 
     # match: a ground-truth class is HIT if at least one finding shares its class
     hits, misses = [], []
-    for cls, gts in gt_classes.items():
+    for cls in gt_classes:
         if found_classes.get(cls):
             hits.append(cls)
         else:

@@ -83,9 +83,13 @@ def main() -> int:
     print("── providers ───────────────────────────────────────────")
     check("provider registry has many providers", len(P.REGISTRY) >= 10,
           f"{len(P.REGISTRY)}")
+    # v7.9 — the chain head must be the model that actually works on
+    # offensive-security prompts.  qwen/qwen3.8-27b refuses exploit crafting
+    # and is capped at 1k output tokens/min on Groq's free tier (OTPM 429);
+    # openai/gpt-oss-120b follows Athena's [THOUGHT]/[CMD]/[CONF] format.
     check("rank puts a capable model first",
           P.rank_models(["allam-2-7b", "qwen/qwen3.8-27b",
-                         "openai/gpt-oss-120b"])[0].startswith("qwen"))
+                         "openai/gpt-oss-120b"])[0].startswith("openai/gpt-oss"))
     check("filter drops audio/tts models",
           not P.chat_capable("whisper-large-v3")
           and not P.chat_capable("canopylabs/orpheus-v1-english"))
