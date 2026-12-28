@@ -291,36 +291,63 @@ _RE_MAX_PATTERN = 2000       # absurd patterns refused outright
 _RE_MAX_EVIDENCE = 400_000   # slice before matching so the engine has a ceiling
 
 
-def _search_bounded(pattern: str, text: str) -> Any:
-    """re.search under a hard time limit (mortgage on the main thread).
+# A backtracking regex pins the CPython interpreter: re does not release the
+# GIL, so a worker thread cannot be interrupted by the main thread either.
+# The only ceiling that holds is a separate PROCESS with a wall clock.
+_RE_REMOTE = (
+    "import re,sys,json,base64\n"
+    "p=base64.b64decode(sys.argv[1]).decode('utf-8','replace')\n"
+    "t=base64.b64decode(sys.argv[2]).decode('utf-8','replace')\n"
+    "try:\n"
+    "  m=re.search(p,t,re.I|re.S)\n"
+    "  print('OK' if m else 'NO')\n"
+    "except re.error as e:\n"
+    "  print('BAD '+str(e))\n"
+)
 
-    Runs the match on a daemon thread and joins with a timeout; a pattern that
-    backtracks exponentially (`(a+)+$` on a long non-matching string) would
-    otherwise pin the process forever with no way to interrupt it.
-    Returns the Match, None, the re.error, or _TIMED_OUT.
+
+def _search_bounded(pattern: str, text: str) -> Any:
+    """re.search under a hard wall-clock limit, in a child process.
+
+    A pattern like `(a+)+$` on a long non-matching string backtracks
+    exponentially.  Python's re holds the GIL, so neither a timeout nor a
+    second thread can stop it — the match is run in a short-lived child with
+    subprocess.run(timeout=...), and killed when it overruns.
+    Returns a small match-like object (truthy) / None / re.error / _TIMED_OUT.
     """
+    import base64
+    import subprocess
+    import sys
     if len(pattern) > _RE_MAX_PATTERN:
         return re.error("pattern too long")
     if len(text) > _RE_MAX_EVIDENCE:
         text = text[:_RE_MAX_EVIDENCE]
-    result: List[Any] = []
-    done = threading.Event()
-
-    def _run() -> None:
-        try:
-            result.append(re.search(pattern, text, re.IGNORECASE | re.DOTALL))
-        except re.error as e:
-            result.append(e)
-        except Exception:
-            result.append(None)
-        finally:
-            done.set()
-
-    th = threading.Thread(target=_run, daemon=True, name="oracle-regex")
-    th.start()
-    if not done.wait(_RE_TIMEOUT_S):
+    p_b = base64.b64encode(pattern.encode("utf-8", "replace")).decode("ascii")
+    t_b = base64.b64encode(text.encode("utf-8", "replace")).decode("ascii")
+    try:
+        r = subprocess.run(
+            [sys.executable, "-I", "-c", _RE_REMOTE, p_b, t_b],
+            capture_output=True, text=True, timeout=_RE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
         return _TIMED_OUT
-    return result[0] if result else None
+    except Exception:
+        return None
+    out = (r.stdout or "").strip()
+    if out == "OK":
+        return _Matched()
+    if out == "NO":
+        return None
+    if out.startswith("BAD "):
+        return re.error(out[4:])
+    return None
+
+
+class _Matched:
+    """Truthy stand-in for a Match when only 'did it match' is needed."""
+
+    def group(self, _n: int = 0) -> str:
+        return ""
 
 
 def _judge(criterion: Dict[str, Any], evidence: str, status: Any,

@@ -102,6 +102,24 @@ class TestOracleBind(unittest.TestCase):
             oracle.oob_stop()
 
 
+class TestOracleRegexReDoS(unittest.TestCase):
+    """A backtracking pattern used to hang the oracle judge forever."""
+
+    def test_catastrophic_pattern_returns_inconclusive_quickly(self):
+        import time as _time
+        t0 = _time.time()
+        verdict, reason = oracle._judge(
+            {"type": "regex", "value": "(a+)+$"}, "a" * 40 + "b", None, "")
+        self.assertLess(_time.time() - t0, 10, "regex judge hung")
+        self.assertEqual(verdict, oracle.INCONCLUSIVE)
+        self.assertIn("timed out", reason)
+
+    def test_normal_regex_still_matches(self):
+        verdict, _ = oracle._judge(
+            {"type": "regex", "value": "uid=\\d+"}, "uid=0(root)", None, "")
+        self.assertEqual(verdict, oracle.CONFIRMED)
+
+
 class TestBridgeUrlSanitise(unittest.TestCase):
     """_read_url returned raw page text, skipping webshield."""
 
