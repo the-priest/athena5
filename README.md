@@ -3,13 +3,13 @@
 > **A confirmation-gated pentest copilot with a live multi-provider brain and 59 in-process engines.**
 > You drive. Athena plans, builds, explains, and waits for your `y`.
 
-![version](https://img.shields.io/badge/version-8.0-blueviolet)
+![version](https://img.shields.io/badge/version-8.1-blueviolet)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![platform](https://img.shields.io/badge/platform-Kali%20%C2%B7%20Debian%20%C2%B7%20Phosh-informational)
 ![gate](https://img.shields.io/badge/command%20gate-y%2Fn%2Fq-success)
 ![license](https://img.shields.io/badge/license-personal-lightgrey)
 
-**v8.0** · Bare-metal Kali NetHunter · Commander: The Priest
+**v8.1** · Bare-metal Kali NetHunter · Commander: The Priest
 
 ![Athena GUI](docs/gui-welcome.png)
 
@@ -21,7 +21,7 @@
 - [Install](#install)
 - [Launch](#launch)
 - [First five minutes](#first-five-minutes)
-- [What's new in v8.0](#whats-new-in-v80) · [v7.9](#whats-new-in-v79) · [v7.8](#whats-new-in-v78)
+- [What's new in v8.1](#whats-new-in-v81) · [v8.0](#whats-new-in-v80) · [v7.9](#whats-new-in-v79) · [v7.8](#whats-new-in-v78)
 - [The GUI](#the-gui)
 - [The engines](#the-engines)
 - [Providers & models](#providers--models)
@@ -126,6 +126,43 @@ help          # the full command list
 ```
 
 ---
+
+## What's new in v8.1
+
+The GUI became a mission console — and the thing that made it necessary: it
+could not read the boxes the CLI prints.
+
+- **Parser fixed.** Every CLI panel (`turn_box`, `thought_card`,
+  `command_card`, `result_box`, `findings_card`, `panel` manual playbook /
+  in-process, `dispatch_card`, `error_alert`) was rendered with a single `─`
+  before its title, and the old regex demanded two — so every panel silently
+  fell into the generic "plain" card and the Run/Skip/Quit bar appeared by
+  luck. The parser now reads both border styles, the right-hand metadata
+  (version, ATT&CK tag), the `▍` status bar into fields, and ignores the pty
+  echo of our own typing.
+- **Real shell.** `Adw.NavigationSplitView` with pages: Session · Overview ·
+  Findings · Engines · Models · Settings · Logs. Overview has mission tiles
+  and the mission block; Findings is a deduplicated list with clickable entity
+  popovers; Engines / Models / Logs show the engine list, the live fallback
+  chain and session logs.
+- **Cards that show what happened.** Command cards split the confidence pill
+  and ATT&CK tag off the command without losing a wrapped line; result cards
+  keep the full output behind an expander; thought cards start collapsed;
+  plain text lines are coalesced into one block; the feed follows the bottom
+  only while you are at the bottom, and the newest widgets stop their timers
+  when old cards are trimmed.
+- **Settings page, not a dialog.** `Adw.PreferencesPage`: per-provider key
+  rows with *List live models*, an active-model dropdown (pinned model first),
+  generation spin rows, opt-in engine switches and a **Save** button that
+  writes `settings.json` (0600), exports the keys and offers a **Restart**
+  toast. The `~/.bashrc` / `~/.zshrc` line is appended once per key and never
+  strips other providers' lines.
+- **Wizard** is a validated `Adw.AlertDialog` with `Adw.EntryRow` fields;
+  **Start** stays disabled until an IP or domain is typed; Enter submits.
+- **Theme**: one `@define-color` token block, no gradients on the window or
+  cards (libadwaita's card primitive does the work), all text pairs checked
+  ≥ 4.5:1, `&` in titles escaped so no markup warning corrupts them.
+- **Version 8.1** everywhere (CLI banner, GUI, installer, README).
 
 ## What's new in v8.0
 
@@ -238,24 +275,42 @@ are pure/read-only by construction, and the three sensitive ones are opt-in.
 
 ## The GUI
 
-`athena-gui` is a native GTK4 / libadwaita application — dark, dense, and built
-for a phone-sized screen (21:9 NetHunter) as much as a desktop.
+`athena-gui` is a native GTK4 / libadwaita application — a mission console
+built for a desktop as much as a phone-sized screen (21:9 NetHunter).
 
 ![Athena command card](docs/gui-command.png)
 
-- **Header status dot** pulses the current activity: grey idle, violet
-  *thinking*, cyan *executing*, amber *awaiting your decision*.
-- **Sidebar** groups every command (Engagement · Intelligence · System ·
-  Session) and has a live filter box — type `scan` or `report` to narrow it.
+**Shell.** A `NavigationSplitView`: sidebar on the left (Session · Overview ·
+Findings · Engines · Models · Settings · Logs), the current page on the right.
+On a narrow window the sidebar folds and the page's own header carries the
+back button.
+
+- **Session** — the live feed. A command bar sits above it (type `findings`,
+  `report` or a prompt and press Enter), the input bar with the 🛟 rescue
+  button sits below. The header shows the activity dot: grey idle, violet
+  *thinking*, cyan *executing*, amber *awaiting your decision*, with the
+  target · agent · model subtitle from the CLI's status bar.
+- **Overview** — mission tiles (verified / unverified findings, ATT&CK
+  techniques, turns, findings in feed, elapsed) and the mission block (target,
+  agent, model, scope, last command), refreshed on every turn.
+- **Findings** — everything extracted in the session, deduplicated, with
+  clickable rows (entity popover: copy value, ask Athena about it).
+- **Engines** — which in-process engines are available. **Models** — the live
+  fallback chain and provider readiness. **Logs** — session log files with an
+  open button.
 - **Cards** are colour-coded by kind (thought, command, result, finding, error,
-  manual playbook) with a matching accent bar.
+  manual playbook) with a matching accent bar; **thought cards** start
+  collapsed (tap to expand) and **result cards** keep their full output behind
+  an expander.
 - **Command cards** show a confidence pill, the MITRE ATT&CK tag, a one-tap
   **copy** button, and the `Run / Skip / Quit` decision bar.
-- **Settings dialog** manages providers, live models, generation parameters and
-  the opt-in engine switches. Provider keys can also be pasted here; they're
-  exported to the agent at launch.
-- Changing settings in the GUI applies to the **next** session — hit
-  **↻ Restart session** to push them into the running agent. (CLI `key` /
+- **Settings** is a full page (`Adw.PreferencesPage`): paste keys per provider
+  (with *List live models*), pick the active model, tune temperature / max
+  tokens, flip the opt-in engine switches, then **Save**. Saving writes
+  `~/.athena/settings.json` (chmod 600), exports the keys and offers a
+  **Restart** toast to push them into the running agent.
+- Changing settings applies to the **next** session — hit **↻ Restart session**
+  (or the toast button) to push them into the running agent. (CLI `key` /
   `settings` apply live.)
 
 ---

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 ╔══════════════════════════════════════════════════════════════════╗
-║           ATHENA — AI Offensive Security Agent v8.0              ║
+║           ATHENA — AI Offensive Security Agent v8.1              ║
 ║   Bare-metal Kali NetHunter  ·  Commander: The Priest             ║
 ╠══════════════════════════════════════════════════════════════════╣
 ║                                                                  ║
-║   v8.0 — RELIABLE MODEL CHAIN + DISPATCH + GUI POLISH             ║
+║   v8.1 — MISSION CONSOLE GUI             ║
 ║                                                                  ║
 ║   • any OpenAI-compatible provider is a chain link: Groq,        ║
 ║     SiliconFlow, OpenRouter, Cerebras, Together, Mistral,        ║
@@ -75,7 +75,7 @@ except ImportError:
 # VERSION & PROVIDER CHAIN  (Groq + optional SiliconFlow, biggest→smallest)
 # ═════════════════════════════════════════════════════════════════════
 
-VERSION = "8.0"
+VERSION = "8.1"
 
 # v7.3 — CHEAP-FIRST chain, verified Groq models only.
 # openai/gpt-oss-* and allam-2-7b were 404-ing constantly and burning
@@ -7492,7 +7492,7 @@ def _build_banner() -> str:
         L(f"    {W}██║  ██║   ██║   ██║  ██║███████╗██║ ╚████║██║  ██║{M}       ") + f"{M}│{R}",
         L(f"    {W}╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═══╝╚═╝  ╚═╝{M}       ") + f"{M}│{R}",
         L(f"{' '*65}") + f"{M}│{R}",
-        L(f"   {B}{W}AI OFFENSIVE SECURITY AGENT{R}{M}  ·  {B}{Y}v8.0{R}{M}                       ") + f"{M}│{R}",
+        L(f"   {B}{W}AI OFFENSIVE SECURITY AGENT{R}{M}  ·  {B}{Y}v8.1{R}{M}                       ") + f"{M}│{R}",
         L(f"   {G}Bare-metal Kali NetHunter  ·  Commander: The Priest{M}            ") + f"{M}│{R}",
         L(f"{' '*65}") + f"{M}│{R}",
         L(f" {G}╭─{C} v8.0 highlights {G}────────────────────────────────────────╮{M}  ") + f"{M}│{R}",

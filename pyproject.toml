@@ -1,0 +1,11 @@
+[tool.ruff]
+# Athena's lint gate: correctness rules only (pyflakes + bugbear).
+# The pre-existing code (athena.py, athena_ext/) has long one-line statements
+# and mid-file imports; E4/E7 would flag half the codebase.  Keep it about bugs.
+target-version = "py310"
+# basilisk_ext/ is the older Basilisk sibling kept for reference, not linted here
+extend-exclude = ["basilisk_ext"]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F", "B"]
