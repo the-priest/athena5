@@ -41,6 +41,10 @@
 #   skills     agent-written scripts in the bubblewrap sandbox
 #   mcp        stdio MCP server integration
 #   reach      semantic web/GitHub search surface
+#
+# v8.0 cheat-sheets (always on; pure string/plan builders)
+#   tricks     reverse shells, GTFOBins, LOLBAS, hashcat modes, comms pivot
+#              commands, and a local capability probe
 
 __all__ = [
     "settings", "providers", "bridge",
@@ -50,6 +54,7 @@ __all__ = [
     "exploits", "pentest", "workspace", "verify", "research", "tasks",
     "browser", "juiceshop", "xbow", "bench",
     "skills", "mcp", "reach",
+    "tricks",
 ]
 
-__version__ = "7.8.0"
+__version__ = "8.0.0"

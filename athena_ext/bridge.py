@@ -986,7 +986,50 @@ def _t_reach(session, a):
 # registry + prompt spec
 # ═════════════════════════════════════════════════════════════════════
 
+def _t_tricks(session, a):
+    """Offensive cheat-sheets: reverse shells, GTFOBins, LOLBAS, hashcat
+    modes, comms/pivots and a local capability probe.  Pure string/plan
+    building — nothing is executed against a target."""
+    t = _lazy("tricks")
+    if t is None:
+        return _err("tricks engine unavailable")
+    fn = str(a.get("op", a.get("kind", a.get("tool", "")))).strip().lower()
+    if fn in ("revshell", "reverse_shell", "shell", "shells"):
+        return _j(t.revshell(host=str(a.get("host", a.get("lhost", ""))),
+                             port=a.get("port", 4444),
+                             lang=str(a.get("lang", a.get("language", "bash"))),
+                             list_all=bool(a.get("list_all", False))))
+    if fn in ("gtfobin", "gtfo", "gtfobins"):
+        return _j(t.gtfobin(binary=str(a.get("binary", a.get("name", ""))),
+                            mode=str(a.get("mode", "shell")),
+                            sudo=bool(a.get("sudo", False))))
+    if fn in ("lolbin", "lolbas", "lol"):
+        return _j(t.lolbin(tool=str(a.get("name", a.get("tool", ""))),
+                           host=str(a.get("host", "LHOST")),
+                           port=a.get("port", 4444)))
+    if fn in ("hash_mode", "hashcat", "hash"):
+        return _j(t.hash_mode(
+            hashtype=str(a.get("type", a.get("hashtype", ""))),
+            wordlist=str(a.get("wordlist", "/usr/share/wordlists/rockyou.txt")),
+            hash_file=str(a.get("hash_file", "hash.txt")),
+            rules=str(a.get("rules", ""))))
+    if fn in ("capability_probe", "capabilities", "probe", "tooling"):
+        return _j(t.capability_probe(tools=a.get("tools")))
+    if fn in ("comms", "listener", "pivot", "tunnel", "forward", "relay"):
+        return _j(t.comms(local=str(a.get("local", a.get("lhost", ""))),
+                          local_port=a.get("local_port", 4444),
+                          remote=str(a.get("remote", "")),
+                          remote_port=a.get("remote_port", 8080),
+                          mode=str(a.get("mode", fn if fn in
+                                       ("listener", "pivot", "tunnel",
+                                        "forward", "relay") else "listener"))))
+    return _err("tricks needs an 'op': revshell | gtfobin | lolbin | "
+                "hash_mode | capability_probe | comms")
+
+
 REGISTRY: Dict[str, Callable[[Any, dict], str]] = {
+    # offensive cheat-sheets (v8.0)
+    "tricks":             _t_tricks,
     # exploits
     "exploit_list":       _t_exploit_list,
     "exploit_build":      _t_exploit_build,
@@ -1086,6 +1129,13 @@ SPEC = (
     "verification (returns agreement + confidence); browser_fetch[ARGS]{\"url\":\"…\"}"
     "[/ARGS] — real-browser render (scope-checked, webshield-sanitised); "
     "browser_status.\n"
+    "  TRICKS (v8.0 cheat-sheets): tricks[ARGS]{\"op\":\"revshell\",\"lang\":"
+    "\"bash|nc|python|php|powershell|socat|…\",\"host\":\"LHOST\",\"port\":4444}"
+    "[/ARGS]; tricks{\"op\":\"gtfobin\",\"binary\":\"vim\",\"sudo\":false}; "
+    "tricks{\"op\":\"lolbin\",\"name\":\"powershell\"}; tricks{\"op\":\"hash_mode\","
+    "\"type\":\"krb5tgs\"}; tricks{\"op\":\"capability_probe\"} — what is actually "
+    "installed on THIS host; tricks{\"op\":\"comms\",\"mode\":\"listener|pivot|"
+    "tunnel|forward|relay\"}.\n"
     "  Scoring/bench: juiceshop_score/juiceshop_next/juiceshop_report/juiceshop_diff; "
     "xbow_extract_flag/xbow_record/xbow_score/xbow_report; bench_targets/bench_score/"
     "bench_report/bench_compare.\n"

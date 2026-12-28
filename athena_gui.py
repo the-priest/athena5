@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║          ATHENA GUI — Native pentest assistant · v7.9            ║
+# ║          ATHENA GUI — Native pentest assistant · v8.0            ║
 # ║                                                                  ║
 # ║   Dark, glassy libadwaita shell for the confirmation-gated       ║
 # ║   Athena agent.                                                   ║
@@ -44,7 +44,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 # ═════════════════════════════════════════════════════════════════════
 
 APP_ID = "io.thepriest.Athena"
-VERSION = "7.9"
+VERSION = "8.0"
 
 ATHENA_HOME = os.path.expanduser("~/.athena")
 LOG_DIR = os.path.join(ATHENA_HOME, "logs")
@@ -569,7 +569,7 @@ headerbar button:hover { background: #221a3a; color: #ece7f7; }
     min-height: 46px;
 }
 .input-entry:focus { border-color: #a855f7; box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.18); }
-/* v7.9 — the EngagementWizard assigned .wizard-entry/.wizard-label/
+/* v8.0 — the EngagementWizard assigned .wizard-entry/.wizard-label/
    .wizard-sub but the stylesheet never defined them, so every field fell
    back to the stock light-theme GtkEntry and the dialog looked broken. */
 .wizard-sub {

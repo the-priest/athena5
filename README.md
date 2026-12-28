@@ -1,15 +1,15 @@
 # 🦉 Athena — AI Offensive Security Agent
 
-> **A confirmation-gated pentest copilot with a live multi-provider brain and 53 in-process engines.**
+> **A confirmation-gated pentest copilot with a live multi-provider brain and 59 in-process engines.**
 > You drive. Athena plans, builds, explains, and waits for your `y`.
 
-![version](https://img.shields.io/badge/version-7.9-blueviolet)
+![version](https://img.shields.io/badge/version-8.0-blueviolet)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![platform](https://img.shields.io/badge/platform-Kali%20%C2%B7%20Debian%20%C2%B7%20Phosh-informational)
 ![gate](https://img.shields.io/badge/command%20gate-y%2Fn%2Fq-success)
 ![license](https://img.shields.io/badge/license-personal-lightgrey)
 
-**v7.9** · Bare-metal Kali NetHunter · Commander: The Priest
+**v8.0** · Bare-metal Kali NetHunter · Commander: The Priest
 
 ![Athena GUI](docs/gui-welcome.png)
 
@@ -21,7 +21,7 @@
 - [Install](#install)
 - [Launch](#launch)
 - [First five minutes](#first-five-minutes)
-- [What's new in v7.9](#whats-new-in-v79) · [v7.8](#whats-new-in-v78)
+- [What's new in v8.0](#whats-new-in-v80) · [v7.9](#whats-new-in-v79) · [v7.8](#whats-new-in-v78)
 - [The GUI](#the-gui)
 - [The engines](#the-engines)
 - [Providers & models](#providers--models)
@@ -127,6 +127,33 @@ help          # the full command list
 
 ---
 
+## What's new in v8.0
+
+A new always-on cheat-sheet engine (**tricks**, 6 ops) bridged into the pure
+tool dispatch, so Athena can answer the questions every operator hits mid-fight
+without hunting through notes — and without a single hallucinated flag.
+
+- **`tricks` engine — 6 new pure tools.**
+  `revshell` (bash/nc/python/php/perl/ruby/powershell/socat/java/lua/node/telnet
+  one-liners for your LHOST/port plus the matching listener), `gtfobin` (65+
+  SUID/sudo privesc recipes — `vim -c ':!/bin/sh'`, `find . -exec /bin/sh -p \; -quit`,
+  `tar --checkpoint-action=exec=/bin/sh`, …), `lolbin` (Windows LOLBAS:
+  powershell / certutil / bitsadmin / mshta / regsvr32 / rubues / certipy …),
+  `hash_mode` (hashcat `-m` for ~30 hash types with ready command lines and
+  common aliases like `krb5tgs`, `ntlmv2`, `jwt`), `comms` (listener / pivot /
+  tunnel / forward / relay one-liners for chisel, ligolo-ng, socat, ssh),
+  and `capability_probe` (reports which of ~50 critical tools are actually
+  installed on THIS box, so the plan matches the real arsenal).
+- **Wired into the prompt.** `PURE_TOOL_SPEC` documents `tricks{op:…}` so the
+  model reaches for it by itself; `PURE_TOOL_DISPATCH` carries all 6 ops
+  (70 pure tools total). Nothing here fires an attack — it builds and explains
+  strings that still go through the `y/n` gate.
+- **Version 8.0** everywhere (CLI banner, GUI, installer, README).
+- **`tests/test_v8.py`** — 18 offline checks covering each tricks op, the
+  alias handling, the fail-soft unknown-op path, and the bridge dispatch.
+
+---
+
 ## What's new in v7.9
 
 A reliability and polish pass on the v7.8 release — the model that actually
@@ -191,7 +218,7 @@ opt-in engine switches — writing the same `~/.athena/settings.json` the CLI re
 
 ### 🔧 Every useful engine, in-process
 
-`athena_ext/bridge.py` exposes **53 pure tools** covering exploits, pentest,
+`athena_ext/bridge.py` exposes **59 pure tools** covering exploits, pentest,
 workspace, verify, research, tasks, browser and scoring — plus opt-in
 `skills` · `mcp` · `reach`. They `build / analyse / verify` and **never fire an
 attack**; the operator still runs every command through the gate. Reach them with
@@ -241,13 +268,14 @@ booting. Check load state any time with `ext`. Run
 `python3 tests/smoke.py` for a fast offline self-check (`--live` also hits the
 provider endpoints).
 
-### Always on — pure tools (53)
+### Always on — pure tools (59)
 
 They `build / analyse / verify`, run in-process, touch no shell, and therefore
 need no gate.
 
 | Engine | What it gives you |
 |--------|-------------------|
+| **tricks** | Offensive cheat-sheets: `revshell` one-liners (12 languages), `gtfobin` (65+ SUID/sudo recipes), `lolbin` (Windows LOLBAS), `hash_mode` (hashcat `-m` for ~30 types), `comms` (listener/pivot/tunnel/forward/relay commands), `capability_probe` (what's installed on this box). |
 | **exploits** | 50+ payload/request builders — JWT, NoSQL, SSTI, XXE, SSRF, deserialisation, prototype pollution, SQLi, XSS, command injection, IDOR, race, upload bypass, GraphQL, OAuth/SAML, CSRF, … |
 | **pentest** | Recon plans, scanner-output parsing, NVD + KEV/EPSS enrichment, methodology, cheatsheets, nuclei/sqlmap planning, writeups. |
 | **workspace** | Import a repo (zip/dir) into a *confined* copy and read / search / edit / diff / revert / test it. |

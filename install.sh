@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║              ATHENA INSTALLER — v7.9 (GUI + CLI)                 ║
+# ║              ATHENA INSTALLER — v8.0 (GUI + CLI)                 ║
 # ║   Smart install: detects what's missing, installs only that.     ║
 # ║   Ships the WHOLE athena_ext/ engine package (recursive copy),   ║
 # ║   the smoke test and GUI screenshots, then self-checks the lot.  ║
@@ -54,7 +54,7 @@ ${MAG}
   ██╔══██║   ██║   ██╔══██║██╔══╝  ██║╚██╗██║██╔══██║
   ██║  ██║   ██║   ██║  ██║███████╗██║ ╚████║██║  ██║
   ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═══╝╚═╝  ╚═╝${DIM}
-                 v7.9 · GUI + CLI installer${RST}
+                 v8.0 · GUI + CLI installer${RST}
 
 EOF
 fi
