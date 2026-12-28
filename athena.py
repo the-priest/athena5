@@ -363,6 +363,78 @@ BANNED_COMMANDS = [
 ]
 BANNED_UPGRADE_PACKAGES = ["phosh", "lightdm", "xfce", "x11", "gnome-shell"]
 
+# v8.2 — the destructive-command floor is now checked after NORMALISING the
+# command instead of matching one exact spelling.  `rm -rf /` was refused but
+# `rm -fr /`, `rm -r -f /` and `rm --recursive --force /` sailed straight
+# through: same command, different flag order.  Strip quotes/backslashes,
+# collapse whitespace, expand combined short flags (-fr -> -f -r) and turn the
+# long forms into their short ones before the regexes see the string.
+_RM_SHORT = {"recursive": "r", "force": "f", "dir": "d", "verbose": "v"}
+_RM_LONG_BEFORE = {"--one-file-system": "--one-file-system"}
+
+
+def _normalise_for_safety(cmd: str) -> str:
+    s = cmd or ""
+    # remove shell quoting/escaping: r'm' -rf '/'  ->  rm -rf /
+    s = re.sub(r"[\"'\\]", "", s)
+    s = re.sub(r"\$\{?IFS\}?", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    # regexes like `rm -rf /` end in `\s+/` which needs a character after the
+    # slash; append a sentinel so a command that ENDS in `/` still matches.
+    s = s + " "
+    # split combined rm short flags in any word starting with '-' (only the
+    # letters rm understands)
+    def _split_flags(m: re.Match) -> str:
+        word = m.group(0)
+        if word.startswith("--"):
+            long = word[2:]
+            for k, v in _RM_SHORT.items():
+                if long == k:
+                    return f"-{v}"
+                if long.startswith(k + "="):
+                    return f"-{v} {long[len(k) + 1:]}"
+            if long == "no-preserve-root":
+                return "--no-preserve-root"
+            return word
+        rest = word[1:]
+        if len(rest) > 1 and all(c in "rfdiInvVxet" for c in rest):
+            return " ".join("-" + c for c in rest)
+        return word
+    s = re.sub(r"(?:^|(?<=\s))--?[A-Za-z][A-Za-z-]*(?:=\S+)?", _split_flags, s)
+    return s
+
+
+def _rm_force_recursive_on_deep_target(s: str) -> bool:
+    """True if any `rm` segment carries both -r and -f and targets a root-ish
+    path (/, /*, /., ~, ~/, ~/*, /etc ...).  Works on the normalised form."""
+    for seg in re.split(r"(?:;|&&|\|\||\|)", s):
+        words = seg.split()
+        if not words or os.path.basename(words[0]) != "rm":
+            # allow `sudo rm ...` / `env X=1 rm ...`
+            idx = next((i for i, w in enumerate(words) if os.path.basename(w) == "rm"), None)
+            if idx is None:
+                continue
+            words = words[idx:]
+        flags = set()
+        targets = []
+        for w in words[1:]:
+            if w.startswith("-") and w != "-":
+                if w.startswith("--"):
+                    if w == "--recursive":
+                        flags.add("r")
+                    elif w == "--force":
+                        flags.add("f")
+                else:
+                    flags.update(w[1:])
+            else:
+                targets.append(w)
+        if "r" in flags and "f" in flags:
+            for t in targets:
+                if t in ("/", "/*", "/.", "/..", "~", "~/", "~/*", "*") or t.startswith("/"):
+                    return True
+    return False
+
+
 DESTRUCTIVE_COMMANDS = [
     r'\brm\s+-rf\s+/',
     r'\brm\s+-rf\s+\*',
@@ -3610,8 +3682,10 @@ class ScopeConfig:
         return False
 
     def _ip_in_cidrs(self, ip: str, cidrs: List[str]) -> bool:
+        if not cidrs:
+            return False
         try:
-            ip_obj = ipaddress.ip_address(ip)
+            ip_obj = ipaddress.ip_address(str(ip).strip("[]"))
         except ValueError:
             return False
         for cidr in cidrs:
@@ -3652,26 +3726,62 @@ class ScopeConfig:
         if not ok:
             return (False, f"Outside engagement time window: {reason}")
 
-        # Pull every IP and bare-hostname from the command
-        ips = set(re.findall(r'\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b', cmd))
-        # Domains: filter out IPs and noise
-        domain_candidates = set(re.findall(
-            r'\b([a-zA-Z][a-zA-Z0-9\-_]*(?:\.[a-zA-Z0-9\-_]+)+)\b', cmd))
+        def _classify_host(h: str):
+            """Return ('ip', canonical) | ('domain', lowered) | (None, None)
+            for any spelling of a host: dotted quad, IPv6 (bracketed or bare),
+            numeric/hex/octal IPv4 (127.1, 0x7f000001, 2130706433), or a name."""
+            h = h.strip().strip("[]").lower()
+            if not h:
+                return (None, None)
+            try:
+                ip_obj = ipaddress.ip_address(h)
+                return ("ip", str(ip_obj))
+            except ValueError:
+                pass
+            # numeric IPv4 forms in URLs: 0x7f000001 / 2130706433 / 127.1
+            try:
+                import socket as _socket
+                packed = _socket.inet_aton(h)
+                return ("ip", _socket.inet_ntoa(packed))
+            except Exception:
+                pass
+            if re.match(r'^[a-z0-9\-_]+(\.[a-z0-9\-_]+)+$', h):
+                return ("domain", h)
+            return (None, None)
+
+        # Pull every IP (any spelling) and bare-hostname from the command
+        ips = set()
         domains = set()
-        for d in domain_candidates:
-            if re.match(r'^\d+\.\d+\.\d+\.\d+$', d):
-                continue
-            if d.lower() in DOMAIN_NOISE:
-                continue
-            domains.add(d.lower())
+        for tok in re.findall(r'\[[0-9a-fA-F:]+\]|\b[0-9A-Za-z][0-9A-Za-z.\-_:]*\b', cmd):
+            kind, val = _classify_host(tok.split(":", 1)[0] if ":" in tok and "]" not in tok else tok)
+            if kind == "ip":
+                ips.add(val)
+            elif kind == "domain" and val not in DOMAIN_NOISE:
+                domains.add(val)
+        # URLs: also extract the host from scheme://user@host:port/path so
+        # hex/short IPv6 forms and userinfo tricks resolve to the real host
+        for m in re.finditer(r'[a-zA-Z][a-zA-Z0-9+.\-]*://([^/\s\'"]+)', cmd):
+            hostpart = m.group(1)
+            if "@" in hostpart:
+                hostpart = hostpart.rsplit("@", 1)[1]
+            if hostpart.startswith("["):
+                hostpart = hostpart[1:].split("]", 1)[0]
+            else:
+                hostpart = hostpart.split(":", 1)[0]
+            kind, val = _classify_host(hostpart)
+            if kind == "ip":
+                ips.add(val)
+            elif kind == "domain" and val not in DOMAIN_NOISE:
+                domains.add(val)
 
         # Add the explicit target hint if any
         if target_hint:
-            ip_match = re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target_hint)
-            if ip_match:
-                ips.add(target_hint)
-            else:
-                domains.add(target_hint.lower())
+            hint = str(target_hint).strip().lower()
+            kind, val = _classify_host(hint.split("/", 1)[0])
+            if kind == "ip":
+                ips.add(val)
+            elif kind == "domain":
+                domains.add(val)
 
         # If no targets present, treat as local/utility command — allow
         if not ips and not domains:
@@ -3692,7 +3802,16 @@ class ScopeConfig:
         # in finding extraction.
         has_ip_allow = bool(self.allowed_cidrs)
         has_dom_allow = bool(self.allowed_domains)
-
+        # v8.2 — fail closed: a non-domain host (IPv6 / numeric IPv4 / anything
+        # that is not a plain name) must never slip through because it failed
+        # to parse as either an IP or a domain candidate.  When ANY allow rule
+        # exists, a host that matches neither list is out of scope.
+        if has_ip_allow or has_dom_allow:
+            for h in list(ips) + list(domains):
+                in_ip = self._ip_in_cidrs(h, self.allowed_cidrs) if has_ip_allow else False
+                in_dom = self._domain_matches(h, self.allowed_domains) if has_dom_allow else False
+                if not in_ip and not in_dom:
+                    return (False, f"host {h} not in allowed scope")
         if has_ip_allow:
             for ip in ips:
                 if not self._ip_in_cidrs(ip, self.allowed_cidrs):
@@ -5213,7 +5332,17 @@ class AthenaSession:
     # ── Command safety gates (carried from v6.1, unchanged) ──────
 
     def _is_banned(self, cmd: str) -> bool:
-        return any(b in cmd.lower() for b in BANNED_COMMANDS)
+        # v8.2 — normalise first: `apt-get   upgrade`, `apt-get 'upgrade'`,
+        # `sudo apt-get -y  upgrade` are the same banned command.  Option
+        # tokens (`-y`, `--yes`, `-qq`) are dropped so a flag between the
+        # verb and its subcommand cannot hide it.
+        norm = re.sub(r"\s+", " ", _normalise_for_safety(cmd).lower())
+        stripped = " ".join(t for t in norm.split() if not t.startswith("-"))
+        nospace = stripped.replace(" ", "")
+        for b in BANNED_COMMANDS:
+            if b in norm or b in stripped or b.replace(" ", "") in nospace:
+                return True
+        return False
 
     def _is_interactive(self, cmd: str) -> Tuple[bool, str]:
         cmd_lower = cmd.lower().strip()
@@ -5235,10 +5364,11 @@ class AthenaSession:
         return (False, "")
 
     def _is_destructive(self, cmd: str) -> bool:
+        norm = _normalise_for_safety(cmd)
         for pattern in DESTRUCTIVE_COMMANDS:
-            if re.search(pattern, cmd):
+            if re.search(pattern, norm):
                 return True
-        return False
+        return _rm_force_recursive_on_deep_target(norm)
 
     def _needs_double_confirm(self, cmd: str) -> bool:
         for pattern in DOUBLE_CONFIRM:
@@ -5425,6 +5555,16 @@ class AthenaSession:
         return "".join(out_parts)
 
     def run_command(self, cmd: str, label: str = "EXEC") -> str:
+        # v8.2 — the banned-command list was only checked in the agent loop;
+        # a REPL `engine`/direct call to run_command bypassed it.  Check at
+        # the choke point too.
+        if self._is_banned(cmd):
+            print()
+            print(error_alert(
+                "BANNED COMMAND REFUSED", cmd,
+                hint="apt upgrade variants are permanently disabled."))
+            self._log(f"[BANNED REFUSED] {cmd}")
+            return EXEC_REJECTED
         if self._is_destructive(cmd):
             print()
             print(error_alert(

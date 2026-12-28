@@ -232,8 +232,13 @@ def oob_start(port: int = 0, host: Optional[str] = None) -> Dict[str, Any]:
                 "port": _oob["port"], "hits": len(_oob["hits"]),
             }
         bind_port = int(port) if port else 0
+        # v8.2 — bind to loopback when the caller asked for a loopback address.
+        # Binding 0.0.0.0 exposed the canary (and its logged paths/tokens) to
+        # the whole LAN even when nothing outside had to reach it.
+        wanted = (host or "").strip().lower()
+        bind_addr = "127.0.0.1" if wanted in ("127.0.0.1", "::1", "localhost") else "0.0.0.0"
         try:
-            srv = ThreadingHTTPServer(("0.0.0.0", bind_port), _CanaryHandler)
+            srv = ThreadingHTTPServer((bind_addr, bind_port), _CanaryHandler)
         except Exception as e:
             return {"ok": False, "error": f"could not bind OOB listener: {e}"}
         actual_port = srv.server_address[1]
@@ -492,6 +497,23 @@ def status(engagement: str = "default",
                     f"{counts[FAILED]} failed of {total} armed"),
         "all_confirmed": total > 0 and counts[CONFIRMED] == total,
     }
+
+
+def oob_stop() -> Dict[str, Any]:
+    """Stop the OOB canary listener if it is running (idempotent)."""
+    with _LOCK:
+        srv = _oob.get("server")
+        if srv is not None:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+        _oob["server"] = None
+        _oob["thread"] = None
+        _oob["port"] = 0
+        _oob["host"] = ""
+        return {"ok": True, "stopped": srv is not None}
 
 
 def listen(port: int = 0, host: str = "",

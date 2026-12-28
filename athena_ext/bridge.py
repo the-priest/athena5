@@ -170,7 +170,11 @@ def _read_url(session: Any) -> Callable[[str], Dict[str, Any]]:
                     text = raw.decode("utf-8", "replace")
             if "json" in ctype:
                 text = text
-            return {"ok": True, "engine": "urllib", "text": text}
+            # v8.2 — every fetched byte is untrusted input: run it through
+            # webshield before it can reach the model, the same as the browser
+            # path already did.  Previously only browser_fetch sanitised.
+            return {"ok": True, "engine": "urllib",
+                    "text": _sanitize(text, source=url)}
         except Exception as e:
             return {"ok": False, "engine": "urllib",
                     "error": f"{type(e).__name__}: {e}"}
